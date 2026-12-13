@@ -356,6 +356,24 @@ def stack(mode):
     return wrap(720, H, body, css, "Tech stack", f"Tech stack logos, no visible text: {names}.")
 
 
+# ---------------------------------------------------------------- contact
+def contact_tile(mode, name):
+    t = THEMES[mode]
+    color = "#" + LOGOS[name][0]
+    glyph = "".join(f'<path d="{d}" fill="{color}"/>' for d in LOGOS[name][1])
+    css = CARD_CSS + f"""
+    .scan{{animation:scan 12s infinite}}
+    @keyframes scan{{0%{{stroke:{t["border"]};stroke-width:1}}3%{{stroke:{t["e1"]};stroke-width:2.5}}9%{{stroke:{t["border"]};stroke-width:1}}100%{{stroke:{t["border"]};stroke-width:1}}}}
+    """
+    body = (
+        f'<g class="rise">'
+        f'<rect x="44" y="4" width="72" height="72" rx="16" fill="{t["card2"]}" stroke="{t["border"]}" class="scan"/>'
+        f'<g transform="translate(62,22) scale(1.5)">{glyph}</g>'
+        f'<text x="80" y="102" text-anchor="middle" font-family=\'{FONT_SANS}\' font-size="16" font-weight="600" fill="{t["text"]}">{name}</text></g>'
+    )
+    return wrap(160, 120, body, css, name, f"{name} logo tile linking to the {name} profile.")
+
+
 # ---------------------------------------------------------------- footer
 def footer(mode):
     t = THEMES[mode]
@@ -390,5 +408,7 @@ if __name__ == "__main__":
         save("alpaca", mode, alpaca(mode))
         save("wordleai", mode, wordle(mode))
         save("stack", mode, stack(mode))
+        save("linkedin", mode, contact_tile(mode, "LinkedIn"))
+        save("instagram", mode, contact_tile(mode, "Instagram"))
         save("footer", mode, footer(mode))
     print("assets built")

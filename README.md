@@ -59,9 +59,17 @@ I build AI systems from the ground up: a language model with its own tokenizer, 
 
 ## 5 · Contact
 
-**[LinkedIn ↗](https://linkedin.com/in/mohammad-hussain-ai)** · **[Instagram ↗](https://www.instagram.com/mohammadhussain9805)**
-
-![Profile views](https://komarev.com/ghpvc/?username=MdHussain121&style=flat-square&color=FF6B35&label=views)
+<div align="center">
+<a href="https://linkedin.com/in/mohammad-hussain-ai"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/linkedin-dark.svg">
+  <img src="assets/linkedin-light.svg" alt="LinkedIn" width="150">
+</picture></a><a href="https://www.instagram.com/mohammadhussain9805"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/instagram-dark.svg">
+  <img src="assets/instagram-light.svg" alt="Instagram" width="150">
+</picture></a>
+<br>
+<img alt="Profile views" src="https://komarev.com/ghpvc/?username=MdHussain121&amp;style=flat-square&amp;color=FF6B35&amp;label=views">
+</div>
 
 <div align="center">
 <picture>
