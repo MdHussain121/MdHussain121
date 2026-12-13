@@ -1,0 +1,5 @@
+# Keep generated assets byte-stable across Windows/Linux regeneration
+*.svg text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
