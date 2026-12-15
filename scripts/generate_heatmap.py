@@ -18,7 +18,7 @@ import sys
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(__file__))
-from theme import THEMES, FONT_SANS, FONT_MONO, wrap  # noqa: E402
+from theme import THEMES, FONT_SANS, wrap  # noqa: E402
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "assets")
 LEVELS = {"NONE": 0, "FIRST_QUARTILE": 1, "SECOND_QUARTILE": 2, "THIRD_QUARTILE": 3, "FOURTH_QUARTILE": 4}
@@ -68,10 +68,31 @@ def fetch_public_page(user):
     return days
 
 
+def year_window_start(end):
+    """Start of the last-year window ending at `end` (inclusive).
+
+    365 days normally; 366 when a leap day (Feb 29) falls inside the window,
+    so the window always spans the same calendar date last year.
+    """
+    start = end - dt.timedelta(days=364)
+    year = start.year
+    while year <= end.year:
+        try:
+            leap = dt.date(year, 2, 29)
+        except ValueError:
+            leap = None
+        if leap is not None and start < leap <= end:
+            start -= dt.timedelta(days=1)
+            break
+        year += 1
+    return start
+
+
 def empty_days():
     end = dt.date.today()
-    start = end - dt.timedelta(days=364)
-    return {(start + dt.timedelta(days=i)).isoformat(): (0, 0) for i in range(365)}
+    start = year_window_start(end)
+    return {(start + dt.timedelta(days=i)).isoformat(): (0, 0)
+            for i in range((end - start).days + 1)}
 
 
 # ------------------------------------------------------------------ render
@@ -79,37 +100,75 @@ def render(days, mode, has_data):
     t = THEMES[mode]
     cell, pitch, left, top = 14, 17, 44, 40
     dates = sorted(dt.date.fromisoformat(d) for d in days)
+    # last-year window only: 365 days, or 366 when a leap day falls inside it
+    # (GitHub's calendar returns 367 incl. padding weeks either side)
+    win_start = year_window_start(dates[-1])
+    dates = [d for d in dates if d >= win_start]
     first = dates[0]
     first_sun = first - dt.timedelta(days=(first.weekday() + 1) % 7)
     cols = ((dates[-1] - first_sun).days // 7) + 1
     W = left + cols * pitch + 14
     grid_h = 7 * pitch
-    H = top + grid_h + 62
+
+    # longest streak of consecutive contributing days
+    best_streak, cur = [], []
+    for d in dates:
+        if days[d.isoformat()][0] > 0 and (not cur or (d - cur[-1]).days == 1):
+            cur.append(d)
+        elif days[d.isoformat()][0] > 0:
+            cur = [d]
+        else:
+            cur = []
+        if len(cur) > len(best_streak):
+            best_streak = list(cur)
+    has_streak = has_data and len(best_streak) >= 14
+
+    H = top + grid_h + (78 if has_streak else 62)
 
     cells, months, last_month_col = "", "", -10
     total = 0
+    coords = {}
     for d in dates:
         count, level = days[d.isoformat()]
         total += count
         col = (d - first_sun).days // 7
         row = (d.weekday() + 1) % 7
         x, y = left + col * pitch, top + row * pitch
-        cls = "c hot" if level >= 3 else "c"
-        style = f"animation-delay:{col * 0.02:.2f}s"
-        if level >= 3:
-            style = f"animation-delay:{col * 0.02:.2f}s,{2.2 + col * 0.09:.2f}s"
+        coords[d] = (x + cell / 2, y + cell / 2)
+        # looping replay: the ray rebuilds each column at its proper colour as
+        # it passes (delay = column), holds, then smoothly resets to blank
+        cls = f"c r{level}"
+        style = f"animation-delay:{col * 0.07:.2f}s"
         label = f"{count} contribution{'s' if count != 1 else ''} on {d.isoformat()}"
         cells += f'<rect x="{x}" y="{y}" width="{cell}" height="{cell}" rx="3" fill="{t["ramp"][level]}" class="{cls}" style="{style}"><title>{label}</title></rect>'
         if d.day <= 7 and row == 0 and col - last_month_col >= 3:
             months += f'<text x="{x}" y="{top - 14}" font-family=\'{FONT_SANS}\' font-size="14" fill="{t["muted"]}">{d.strftime("%b")}</text>'
             last_month_col = col
 
+    streak_path = ""
+    if has_streak:
+        # a solid bar under the grid spanning the streak's weeks, drawn in sync
+        # with the replay (a centre-to-centre path through 200 consecutive days
+        # zigzags into an unreadable scribble), labelled underneath
+        bx1 = coords[best_streak[0]][0] - cell / 2
+        bx2 = coords[best_streak[-1]][0] + cell / 2
+        by = top + grid_h + 7
+        s0, s1 = best_streak[0], best_streak[-1]
+        streak_path = (
+            f'<rect x="{bx1:g}" y="{by:g}" width="{bx2 - bx1:g}" height="5" rx="2.5" '
+            f'fill="{t["e2"]}" class="streakbar"/>'
+            f'<text x="{(bx1 + bx2) / 2:g}" y="{by + 18}" text-anchor="middle" '
+            f'font-family=\'{FONT_SANS}\' font-size="12" fill="{t["muted"]}" class="streaklabel">'
+            f'{len(best_streak)}-day streak · {s0.strftime("%b")} {s0.day} → {s1.strftime("%b")} {s1.day}</text>'
+        )
+
+
     day_labels = "".join(
         f'<text x="{left - 10}" y="{top + r * pitch + 12}" text-anchor="end" font-family=\'{FONT_SANS}\' font-size="13" fill="{t["muted"]}">{n}</text>'
         for r, n in ((1, "Mon"), (3, "Wed"), (5, "Fri"))
     )
 
-    ly = top + grid_h + 38
+    ly = top + grid_h + (54 if has_streak else 38)
     legend = f'<text x="{W - 214}" y="{ly}" font-family=\'{FONT_SANS}\' font-size="14" fill="{t["muted"]}">Less</text>'
     for i in range(5):
         legend += f'<rect x="{W - 176 + i * 20}" y="{ly - 12}" width="14" height="14" rx="3" fill="{t["ramp"][i]}"/>'
@@ -119,13 +178,40 @@ def render(days, mode, has_data):
                else "Activity appears after the first workflow run")
     stat = f'<text x="{left}" y="{ly}" font-family=\'{FONT_SANS}\' font-size="18" fill="{t["text"]}">{summary}</text>'
 
-    css = f"""
-    .c{{transform-box:fill-box;transform-origin:center;animation:pop .55s cubic-bezier(.2,.8,.2,1.2) backwards}}
-    @keyframes pop{{from{{opacity:0;transform:scale(.2)}}to{{opacity:1;transform:scale(1)}}}}
-    .hot{{animation:pop .55s cubic-bezier(.2,.8,.2,1.2) backwards,glow 3.6s ease-in-out infinite}}
-    @keyframes glow{{0%,100%{{opacity:1;transform:scale(1)}}50%{{opacity:.72;transform:scale(.86)}}}}
-    .sweep{{animation:sweep 7s ease-in-out 1.8s infinite backwards}}
-    @keyframes sweep{{0%{{transform:translateX(-170px)}}100%{{transform:translateX({W + 40}px)}}}}
+    # 13s replay cycle per cell (phase-shifted by column delay):
+    #   0-5%    ray rebuilds the cell to its proper level colour (peak overshoot by level)
+    #   5-46%   proper colour holds
+    #   46-58%  smooth reset back to blank, as the next wave follows
+    #   58-100% blank hold until the ray returns
+    dim = t["ramp"][0]
+    peaks = {0: 1.0, 1: 1.04, 2: 1.10, 3: 1.18, 4: 1.28}
+    css_lines = [".c{transform-box:fill-box;transform-origin:center}"]
+    for lvl, peak in peaks.items():
+        proper = t["ramp"][lvl]
+        if lvl == 0:
+            kf = (f"@keyframes replay0{{0%{{fill:{dim};opacity:.45;transform:scale(.7)}}"
+                  f"5%{{fill:{dim};opacity:1;transform:scale(1)}}"
+                  f"46%{{fill:{dim};opacity:1;transform:scale(1)}}"
+                  f"58%{{fill:{dim};opacity:.45;transform:scale(.85)}}"
+                  f"100%{{fill:{dim};opacity:.45;transform:scale(.85)}}}}")
+        else:
+            kf = (f"@keyframes replay{lvl}{{0%{{fill:{dim};opacity:.55;transform:scale(.6)}}"
+                  f"3%{{fill:{proper};opacity:1;transform:scale({peak})}}"
+                  f"5%{{fill:{proper};opacity:1;transform:scale(1)}}"
+                  f"46%{{fill:{proper};opacity:1;transform:scale(1)}}"
+                  f"58%{{fill:{dim};opacity:.5;transform:scale(.9)}}"
+                  f"100%{{fill:{dim};opacity:.5;transform:scale(.9)}}}}")
+        css_lines.append(f".r{lvl}{{animation:replay{lvl} 13s cubic-bezier(.2,.7,.2,1) infinite backwards}}")
+        css_lines.append(kf)
+    ray_dist = cols * pitch + 24
+    css = "\n".join(css_lines) + f"""
+    .ray{{opacity:0;animation:raymove 13s linear infinite}}
+    @keyframes raymove{{0%{{transform:translateX(0);opacity:0}}2%{{opacity:1}}28%{{transform:translateX({ray_dist}px);opacity:1}}33%{{opacity:0;transform:translateX({ray_dist}px)}}100%{{opacity:0;transform:translateX(0)}}}}
+    .streakbar{{transform-box:fill-box;transform-origin:left center;animation:streakbar 13s linear infinite}}
+    @keyframes streakbar{{0%{{transform:scaleX(0);opacity:0}}12%{{opacity:.85}}16%{{transform:scaleX(0)}}45%{{transform:scaleX(1)}}56%{{opacity:.85}}68%{{opacity:0}}100%{{opacity:0;transform:scaleX(1)}}}}
+    .streaklabel{{animation:streaklabel 13s linear infinite}}
+    @keyframes streaklabel{{0%{{opacity:0}}12%{{opacity:1}}56%{{opacity:1}}68%{{opacity:0}}100%{{opacity:0}}}}
+    @media (prefers-reduced-motion: reduce){{.ray{{opacity:0}}}}
     """
     body = f"""
     <defs>
@@ -136,11 +222,13 @@ def render(days, mode, has_data):
       </linearGradient>
       <clipPath id="clip"><rect x="{left - 2}" y="{top - 2}" width="{cols * pitch + 2}" height="{grid_h + 2}" rx="4"/></clipPath>
     </defs>
-    {months}{day_labels}{cells}
-    <g clip-path="url(#clip)"><rect x="0" y="{top - 2}" width="150" height="{grid_h + 2}" fill="url(#g)" class="sweep" style="transform:translateX(-170px)"/></g>
+    {months}{day_labels}{cells}{streak_path}
+    <g clip-path="url(#clip)"><rect x="{left - 44}" y="{top - 2}" width="64" height="{grid_h + 2}" fill="url(#g)" class="ray"/></g>
     {stat}{legend}
     """
-    desc = ("Animated contribution heatmap for the last year, drawn from public GitHub activity."
+    desc = ("Animated contribution heatmap for the last year: a ray of light rebuilds the "
+            "commit history week by week at its proper colours, holds, then smoothly resets "
+            "and replays. Drawn from public GitHub activity."
             if has_data else "Animated empty contribution heatmap, waiting for the first workflow run.")
     return wrap(W, H, body, css, "GitHub contribution heatmap", desc)
 

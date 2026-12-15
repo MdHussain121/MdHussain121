@@ -3,6 +3,8 @@
 Run:  python scripts/build_assets.py
 Output: assets/<name>-dark.svg and assets/<name>-light.svg
 """
+import datetime as dt
+import math
 import os
 from theme import THEMES, FONT_SANS, FONT_MONO, FONT_JP, wrap
 from logos import LOGOS
@@ -51,34 +53,131 @@ def hero(mode):
         f'stroke="{t["border"]}" stroke-width="1"/>'
     )
 
-    petals = ""
-    for i, (x, d, dur) in enumerate([(718, 0, 11), (738, 2.2, 13), (752, 4.5, 10),
-                                     (724, 6.3, 12), (744, 8.1, 14), (760, 1.1, 12), (730, 9.4, 11)]):
-        petals += (
-            f'<ellipse cx="{x}" cy="-8" rx="3" ry="6" fill="{t["e1"]}" class="petal" '
-            f'style="animation-duration:{dur}s;animation-delay:{d}s"/>'
+    # Petals everywhere (not just by the board): a teardrop with a vein, in
+    # three depth/speed lanes behind the text, plus a faint front layer over
+    # it. Negative delays mean they are already mid-fall, evenly spread, on
+    # load. Deterministic placement (no RNG) keeps builds reproducible.
+    petal_path = "M0 -8 C4.5 -3 6 2 0 8 C-6 2 -4.5 -3 0 -8 Z"
+
+    def _petal(cls, x, scale, dur, delay, fill):
+        return (
+            f'<g transform="translate({x},-12) scale({scale})">'
+            f'<g class="{cls}" style="animation-duration:{dur:.1f}s;animation-delay:{delay:.1f}s">'
+            f'<path d="{petal_path}" fill="{fill}"/>'
+            f'<path d="M0 -6 L0 6" stroke="{t["card"]}" stroke-width="1" opacity=".35"/>'
+            f"</g></g>"
         )
+
+    petals = ""
+    for i in range(30):
+        lane = i % 3
+        dur = (17.0, 13.5, 10.5)[lane] + (i % 4) * 0.9
+        petals += _petal(
+            ("petalA", "petalB", "petalC")[lane],
+            16 + ((i * 131 + (i % 5) * 23) % 928),
+            (0.55, 0.8, 1.05)[lane],
+            dur,
+            -((i * 2.37) % dur),
+            t["e2"] if i % 4 == 3 else t["e1"],
+        )
+    petals_front = ""
+    for i in range(10):
+        dur = 8.5 + (i % 4) * 1.1
+        petals_front += _petal(
+            "petalF",
+            30 + ((i * 173 + 40) % 900),
+            0.9 + (i % 3) * 0.18,
+            dur,
+            -((i * 3.11) % dur),
+            t["e2"] if i % 3 == 2 else t["e1"],
+        )
+
+    # promotion dressing: landing ripples (one per square, synced to the
+    # walk's landing frames), a radiating burst and crown sparkles
+    land_css, ripples = "", ""
+    for s in range(1, 7):
+        lp = 16 + 14 * (s - 1)  # landing % of the 12s cycle
+        land_css += (
+            f".land{s}{{animation-name:land{s}}}\n"
+            f"@keyframes land{s}{{0%,{lp - 2}%{{opacity:0;transform:scale(.5)}}"
+            f"{lp}%{{opacity:.85;transform:scale(1)}}"
+            f"{min(lp + 7, 97)}%{{opacity:0;transform:scale(1.7)}}100%{{opacity:0}}}}\n"
+        )
+        ripples += (
+            f'<ellipse cx="{x_c}" cy="{y_pawn - 34 * s + 14}" rx="15" ry="5" fill="none" '
+            f'stroke="{t["e2"]}" stroke-width="2" class="land land{s}"/>'
+        )
+    burst_lines = ""
+    for k in range(8):
+        a = math.radians(k * 45)
+        burst_lines += (
+            f'<line x1="{x_c + 17 * math.cos(a):.1f}" y1="{y_queen + 17 * math.sin(a):.1f}" '
+            f'x2="{x_c + 27 * math.cos(a):.1f}" y2="{y_queen + 27 * math.sin(a):.1f}" '
+            f'stroke="{t["e2"]}" stroke-width="2.5" stroke-linecap="round"/>'
+        )
+    sparks = ""
+    for dx, dy, cls in [(-30, -16, "sparkA"), (30, -20, "sparkB"), (-24, 10, "sparkB"), (26, 12, "sparkA")]:
+        cx, cy = x_c + dx, y_queen + dy
+        sparks += (f'<polygon points="{cx},{cy - 5} {cx + 5},{cy} {cx},{cy + 5} {cx - 5},{cy}" '
+                   f'fill="{t["e2"]}" class="{cls}"/>')
 
     css = f"""
     .rise{{animation:rise .9s cubic-bezier(.2,.7,.2,1) both}}
     @keyframes rise{{from{{opacity:0;transform:translateY(14px)}}to{{opacity:1;transform:none}}}}
     .line{{stroke-dasharray:1;stroke-dashoffset:0;animation:draw 1.4s .9s ease forwards}}
     @keyframes draw{{from{{stroke-dashoffset:1}}to{{stroke-dashoffset:0}}}}
-    .petal{{transform-box:fill-box;transform-origin:center;opacity:0;animation-name:drift;animation-iteration-count:infinite;animation-timing-function:linear;animation-fill-mode:backwards}}
-    @keyframes drift{{0%{{opacity:0;transform:translate(0,0) rotate(0)}}15%{{opacity:.45}}85%{{opacity:.3}}100%{{opacity:0;transform:translate(46px,310px) rotate(260deg)}}}}
-    .pawn{{animation:walk 12s infinite}}
+    .petalA,.petalB,.petalC,.petalF{{transform-box:fill-box;transform-origin:center;opacity:0;animation-timing-function:linear;animation-iteration-count:infinite;animation-fill-mode:backwards}}
+    .petalA{{animation-name:fallA}}.petalB{{animation-name:fallB}}.petalC{{animation-name:fallC}}.petalF{{animation-name:fallF}}
+    @keyframes fallA{{0%{{opacity:0;transform:translate(0,-6px) rotate(0deg)}}10%{{opacity:.28}}45%{{transform:translate(14px,150px) rotate(150deg)}}55%{{transform:translate(-8px,186px) rotate(195deg)}}90%{{opacity:.2}}100%{{opacity:0;transform:translate(10px,320px) rotate(335deg)}}}}
+    @keyframes fallB{{0%{{opacity:0;transform:translate(0,-6px) rotate(0deg)}}10%{{opacity:.45}}45%{{transform:translate(-16px,150px) rotate(-150deg)}}55%{{transform:translate(10px,186px) rotate(-200deg)}}90%{{opacity:.34}}100%{{opacity:0;transform:translate(-12px,320px) rotate(-330deg)}}}}
+    @keyframes fallC{{0%{{opacity:0;transform:translate(0,-6px) rotate(0deg)}}10%{{opacity:.6}}45%{{transform:translate(20px,150px) rotate(170deg)}}55%{{transform:translate(-14px,186px) rotate(220deg)}}90%{{opacity:.45}}100%{{opacity:0;transform:translate(16px,320px) rotate(360deg)}}}}
+    @keyframes fallF{{0%{{opacity:0;transform:translate(0,-6px) rotate(0deg)}}10%{{opacity:.38}}45%{{transform:translate(-12px,150px) rotate(-160deg)}}55%{{transform:translate(8px,186px) rotate(-210deg)}}90%{{opacity:.3}}100%{{opacity:0;transform:translate(-8px,320px) rotate(-340deg)}}}}
+    .pawn{{transform-box:fill-box;transform-origin:center bottom;opacity:0;animation:walk 12s infinite}}
     @keyframes walk{{
-      0%{{transform:translateY(0);opacity:0}}3%{{transform:translateY(0);opacity:1}}10%{{transform:translateY(0)}}
-      16%{{transform:translateY(-34px)}}24%{{transform:translateY(-34px)}}30%{{transform:translateY(-68px)}}
-      38%{{transform:translateY(-68px)}}44%{{transform:translateY(-102px)}}52%{{transform:translateY(-102px)}}
-      58%{{transform:translateY(-136px)}}66%{{transform:translateY(-136px)}}72%{{transform:translateY(-170px)}}
-      80%{{transform:translateY(-170px)}}86%{{transform:translateY(-204px);opacity:1}}
-      88%{{transform:translateY(-204px);opacity:0}}100%{{transform:translateY(-204px);opacity:0}}}}
-    .queen{{transform-box:fill-box;transform-origin:center;opacity:1;animation:crown 12s infinite}}
-    @keyframes crown{{0%,87%{{opacity:0;transform:scale(.6)}}89%{{opacity:1;transform:scale(1.3)}}92%{{opacity:1;transform:scale(1)}}
-      97%{{opacity:1;transform:scale(1)}}100%{{opacity:0;transform:scale(1)}}}}
-    .ring{{transform-box:fill-box;transform-origin:center;opacity:.85;animation:ring 12s infinite}}
+      0%{{transform:translateY(0) rotate(0deg) scale(1,1);opacity:0}}
+      3%{{transform:translateY(0) rotate(0deg) scale(1,1);opacity:1}}
+      8%{{transform:translateY(2px) rotate(0deg) scale(1.07,.9)}}
+      11%{{transform:translateY(-42px) rotate(-5deg) scale(.95,1.07)}}
+      16%{{transform:translateY(-34px) rotate(2deg) scale(1.09,.89)}}
+      19%{{transform:translateY(-34px) rotate(0deg) scale(1,1)}}
+      22%{{transform:translateY(-32px) rotate(0deg) scale(1.07,.9)}}
+      25%{{transform:translateY(-76px) rotate(-5deg) scale(.95,1.07)}}
+      30%{{transform:translateY(-68px) rotate(2deg) scale(1.09,.89)}}
+      33%{{transform:translateY(-68px) rotate(0deg) scale(1,1)}}
+      36%{{transform:translateY(-66px) rotate(0deg) scale(1.07,.9)}}
+      39%{{transform:translateY(-110px) rotate(-5deg) scale(.95,1.07)}}
+      44%{{transform:translateY(-102px) rotate(2deg) scale(1.09,.89)}}
+      47%{{transform:translateY(-102px) rotate(0deg) scale(1,1)}}
+      50%{{transform:translateY(-100px) rotate(0deg) scale(1.07,.9)}}
+      53%{{transform:translateY(-144px) rotate(-5deg) scale(.95,1.07)}}
+      58%{{transform:translateY(-136px) rotate(2deg) scale(1.09,.89)}}
+      61%{{transform:translateY(-136px) rotate(0deg) scale(1,1)}}
+      64%{{transform:translateY(-134px) rotate(0deg) scale(1.07,.9)}}
+      67%{{transform:translateY(-178px) rotate(-5deg) scale(.95,1.07)}}
+      72%{{transform:translateY(-170px) rotate(2deg) scale(1.09,.89)}}
+      75%{{transform:translateY(-170px) rotate(0deg) scale(1,1)}}
+      78%{{transform:translateY(-168px) rotate(0deg) scale(1.07,.9)}}
+      81%{{transform:translateY(-212px) rotate(-5deg) scale(.95,1.07)}}
+      86%{{transform:translateY(-204px) rotate(2deg) scale(1.09,.89);opacity:1}}
+      89%{{transform:translateY(-208px) rotate(16deg) scale(.45,.45);opacity:0}}
+      100%{{transform:translateY(-204px) rotate(0deg) scale(1,1);opacity:0}}}}
+    .queen{{transform-box:fill-box;transform-origin:center bottom;opacity:1;animation:crown 12s infinite}}
+    @keyframes crown{{0%,86%{{opacity:0;transform:translateY(6px) scale(.4) rotate(-10deg)}}89%{{opacity:1;transform:translateY(-3px) scale(1.18) rotate(3deg)}}92%{{opacity:1;transform:translateY(0) scale(1) rotate(0deg)}}98%{{opacity:1;transform:scale(1)}}100%{{opacity:0;transform:scale(.96)}}}}
+    .ring{{transform-box:fill-box;transform-origin:center;opacity:0;animation:ring 12s infinite}}
     @keyframes ring{{0%,87%{{opacity:0;transform:scale(1)}}88%{{opacity:.9;transform:scale(1)}}97%{{opacity:0;transform:scale(3.6)}}100%{{opacity:0}}}}
+    .ring2{{transform-box:fill-box;transform-origin:center;opacity:0;animation:ring2 12s infinite}}
+    @keyframes ring2{{0%,87%{{opacity:0;transform:scale(.5)}}89%{{opacity:.9;transform:scale(1)}}94%{{opacity:0;transform:scale(1.9)}}100%{{opacity:0}}}}
+    .trail{{stroke-dasharray:1;opacity:0;animation:trail 12s infinite}}
+    @keyframes trail{{0%{{stroke-dashoffset:1;opacity:0}}4%{{opacity:.55}}86%{{stroke-dashoffset:0;opacity:.55}}92%{{opacity:0}}100%{{stroke-dashoffset:0;opacity:0}}}}
+    .land{{transform-box:fill-box;transform-origin:center;opacity:0;animation-duration:12s;animation-iteration-count:infinite}}
+    {land_css}
+    .burst{{transform-box:fill-box;transform-origin:center;opacity:0;animation:burst 12s infinite}}
+    @keyframes burst{{0%,87%{{opacity:0;transform:scale(.5) rotate(0deg)}}89.5%{{opacity:1;transform:scale(1.15) rotate(10deg)}}96%{{opacity:0;transform:scale(1.5) rotate(22deg)}}100%{{opacity:0}}}}
+    .sparkA,.sparkB{{transform-box:fill-box;transform-origin:center;opacity:0;animation-duration:12s;animation-iteration-count:infinite}}
+    .sparkA{{animation-name:sparkA}}.sparkB{{animation-name:sparkB}}
+    @keyframes sparkA{{0%,88%{{opacity:0;transform:scale(.4) rotate(0deg)}}91%{{opacity:1;transform:scale(1.15) rotate(40deg)}}95%{{opacity:.15;transform:scale(.7) rotate(80deg)}}98%{{opacity:.9;transform:scale(1) rotate(120deg)}}100%{{opacity:0}}}}
+    @keyframes sparkB{{0%,90%{{opacity:0;transform:scale(.4) rotate(0deg)}}93%{{opacity:1;transform:scale(1.1) rotate(-40deg)}}97%{{opacity:.2;transform:scale(.7) rotate(-80deg)}}99%{{opacity:.85;transform:scale(1) rotate(-120deg)}}100%{{opacity:0}}}}
+    @media (prefers-reduced-motion: reduce){{.pawn,.ring,.ring2{{opacity:0}}}}
     """
 
     body = f"""
@@ -89,8 +188,14 @@ def hero(mode):
     <text x="48" y="222" font-family='{FONT_SANS}' font-size="36" font-weight="500" fill="{t["e2"]}" class="rise" style="animation-delay:.5s">AI Engineer</text>
     <line x1="48" y1="250" x2="330" y2="250" pathLength="1" stroke="{t["e1"]}" stroke-width="3" stroke-linecap="round" class="line"/>
     <circle cx="{x_c}" cy="{y_queen}" r="12" fill="none" stroke="{t["e2"]}" stroke-width="2" class="ring"/>
+    <circle cx="{x_c}" cy="{y_queen}" r="9" fill="none" stroke="{t["e1"]}" stroke-width="2" class="ring2"/>
+    <g>{petals_front}</g>
+    <line x1="{x_c}" y1="{y_pawn + 16}" x2="{x_c}" y2="{y_queen + 14}" pathLength="1" stroke="{t["e2"]}" stroke-width="2" class="trail"/>
+    <g>{ripples}</g>
     <g transform="translate({x_c},{y_pawn})"><g class="pawn" fill="{t["e1"]}">{PAWN}</g></g>
     <g transform="translate({x_c},{y_queen})"><g class="queen" fill="{t["e2"]}">{QUEEN}</g></g>
+    <g class="burst">{burst_lines}</g>
+    <g>{sparks}</g>
     """
     return wrap(W, H, body, css, "Mohammad Hussain, AI Engineer",
                 "A pawn walks from e2 to e8 on a single chess file and promotes to a queen, beside the name Mohammad Hussain and the title AI Engineer.")
@@ -120,15 +225,22 @@ CARD_CSS = """
 
 
 def card_frame(t, title, sub1, sub2):
+    # thick frame (12 units) in the page background colour, so it reads as
+    # invisible padding: adjacent cards meet with a 24-unit page-coloured
+    # seam in both directions while staying individually clickable.
+    # Callers shift content by +12 via the group opened here (close it at
+    # the end of each card body).
     return (
-        f'<rect x="0.5" y="0.5" width="639" height="399" rx="16" fill="{t["card"]}" stroke="{t["border"]}"/>'
+        f'<rect x="6" y="6" width="652" height="412" rx="18" fill="{t["card"]}" '
+        f'stroke="{t["bg"]}" stroke-width="12"/>'
+        f'<g transform="translate(12,12)">'
         f'<text x="36" y="76" font-family=\'{FONT_SANS}\' font-size="46" font-weight="700" letter-spacing="-1" fill="{t["text"]}">{title}</text>'
         f'<text x="36" y="112" font-family=\'{FONT_SANS}\' font-size="21" fill="{t["muted"]}">{sub1}</text>'
         f'<text x="36" y="138" font-family=\'{FONT_SANS}\' font-size="21" fill="{t["muted"]}">{sub2}</text>'
     )
 
 
-def zeropawn(mode):
+def _zeropawn_inner(mode):
     t = THEMES[mode]
     root = (320, 262)
     l1 = [(140, 308), (260, 308), (380, 308), (500, 308)]
@@ -173,12 +285,12 @@ def zeropawn(mode):
         card_frame(t, "ZeroPawn", "AlphaZero-style chess reinforcement", "learning platform")
         + chips(["MCTS", "Dual-head ResNet", "UCI", "C++ native module"], t)
         + f"<g>{edges}{best_e}{nodes}{best_n}</g>"
+        + "</g>"
     )
-    return wrap(640, 400, body, css, "ZeroPawn",
-                "Animated Monte Carlo tree search: a tree grows from the root and the best line lights up. ZeroPawn is an AlphaZero-style chess reinforcement learning platform with MCTS, a dual-head ResNet, UCI support and a C++ native module.")
+    return body, css
 
 
-def coolm(mode):
+def _coolm_inner(mode):
     t = THEMES[mode]
     n, bw, gap, x0, y0, bh = 8, 44, 8, 112, 270, 84
     dot_start, dot_end = 86, 548
@@ -212,13 +324,13 @@ def coolm(mode):
         + f'<g transform="translate({dot_start},{cy})"><circle class="tok" r="8" fill="{t["e2"]}"/></g>'
         + f'<text x="{dot_start - 14}" y="{cy + 5}" text-anchor="end" font-family=\'{FONT_MONO}\' font-size="16" fill="{t["muted"]}">in</text>'
         + f'<text x="{dot_end + 12}" y="{cy + 6}" font-family=\'{FONT_MONO}\' font-size="20" font-weight="700" fill="{t["e2"]}" class="out">coo</text>'
+        + "</g>"
     )
-    return wrap(640, 400, body, css, "CooLM",
-                "Animated token passing through eight transformer layers, lighting each in turn. CooLM is a roughly 41.5 million parameter language model with 8 layers, ONNX export and browser inference.")
+    return body, css
 
 
 # ---------------------------------------------------------------- alpaca
-def alpaca(mode):
+def _alpaca_inner(mode):
     t = THEMES[mode]
     n, bw, bh, gap, x0, y0 = 10, 46, 54, 8, 36, 252
     fit = 8  # segments the model needs; the rest stays empty
@@ -248,13 +360,13 @@ def alpaca(mode):
         + f'<g class="popcheck"><circle cx="{marker_x}" cy="{y0 + bh + 26}" r="11" fill="{t["e2"]}"/>'
           f'<path d="M{marker_x - 5} {y0 + bh + 26} l3.5 3.5 L{marker_x + 5.5} {y0 + bh + 22}" fill="none" stroke="{t["card"]}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>'
         + f'<text x="{x0}" y="{y0 + bh + 32}" font-family=\'{FONT_SANS}\' font-size="17" fill="{t["muted"]}" class="rise" style="animation-delay:2.1s">sized to the GPU it finds — hardware-aware, no setup</text>'
+        + "</g>"
     )
-    return wrap(640, 400, body, css, "alpaca",
-                "Animated VRAM bar filling segment by segment until a model-fits marker and check appear. alpaca is a zero-config portable AI coding agent and local GGUF launcher for Windows with hardware-aware VRAM fitting and MCP support.")
+    return body, css
 
 
 # ---------------------------------------------------------------- wordle
-def wordle(mode):
+def _wordle_inner(mode):
     t = THEMES[mode]
     rows = [
         [("A", "absent"), ("U", "absent"), ("D", "absent"), ("I", "absent"), ("O", "absent")],
@@ -288,9 +400,29 @@ def wordle(mode):
         + chips(["Optimal solver", "Benchmarks", "Web Studio"], t)
         + cells
         + f'<text x="{x0 + 5 * tile + 4 * gap + 18}" y="{y0 + 2 * (tile + 10) + tile / 2 + 6}" font-family=\'{FONT_MONO}\' font-size="18" font-weight="700" fill="{t["e2"]}" class="solved">solved</text>'
+        + "</g>"
     )
-    return wrap(640, 400, body, css, "wordle-ai",
-                "Animated Wordle guesses narrowing from AUDIO to CRANE to EMBER, tile by tile. wordle-ai is a mathematically optimal Wordle solver with a research benchmark harness, neural distillation engine and interactive Web Studio.")
+    return body, css
+
+
+CARD_INNERS = {
+    "zeropawn": _zeropawn_inner,
+    "coolm": _coolm_inner,
+    "alpaca": _alpaca_inner,
+    "wordleai": _wordle_inner,
+}
+CARD_META = {
+    "zeropawn": ("ZeroPawn", "Animated Monte Carlo tree search: a tree grows from the root and the best line lights up. ZeroPawn is an AlphaZero-style chess reinforcement learning platform with MCTS, a dual-head ResNet, UCI support and a C++ native module."),
+    "coolm": ("CooLM", "Animated token passing through eight transformer layers, lighting each in turn. CooLM is a roughly 41.5 million parameter language model with 8 layers, ONNX export and browser inference."),
+    "alpaca": ("alpaca", "Animated VRAM bar filling segment by segment until a model-fits marker and check appear. alpaca is a zero-config portable AI coding agent and local GGUF launcher for Windows with hardware-aware VRAM fitting and MCP support."),
+    "wordleai": ("wordle-ai", "Animated Wordle guesses narrowing from AUDIO to CRANE to EMBER, tile by tile. wordle-ai is a mathematically optimal Wordle solver with a research benchmark harness, neural distillation engine and interactive Web Studio."),
+}
+
+
+def card_svg(name, mode):
+    body, css = CARD_INNERS[name](mode)
+    title, desc = CARD_META[name]
+    return wrap(664, 424, body, css, title, desc)
 
 
 # ---------------------------------------------------------------- stack
@@ -375,38 +507,88 @@ def contact_tile(mode, name):
 
 
 # ---------------------------------------------------------------- footer
-def footer(mode):
+# Daily motto: native/original-language phrase on top, English below it.
+# Selection is by calendar day (ordinal), so consecutive days differ and no
+# state/rotation bookkeeping is needed; the daily workflow rebuilds it.
+FOOTER_PHRASES = [
+    # (native, english, language, font stack, full-width glyphs?)
+    ("一手ずつ。", "One move at a time.", "Japanese", FONT_JP, True),
+    ("一步一步来。", "One step at a time.", "Chinese", "PingFang SC,Microsoft YaHei,Noto Sans SC," + FONT_SANS, True),
+    ("한 수씩.", "One move at a time.", "Korean", "Apple SD Gothic Neo,Malgun Gothic,Noto Sans KR," + FONT_SANS, True),
+    ("Un paso a la vez.", "One step at a time.", "Spanish", FONT_SANS, False),
+    ("Un pas à la fois.", "One step at a time.", "French", FONT_SANS, False),
+    ("Шаг за шагом.", "Step by step.", "Russian", FONT_SANS, False),
+    ("Schritt für Schritt.", "Step by step.", "German", FONT_SANS, False),
+    ("خطوة بخطوة.", "Step by step.", "Arabic", "Noto Sans Arabic,Segoe UI,Tahoma," + FONT_SANS, False),
+    ("Un passo alla volta.", "One step at a time.", "Italian", FONT_SANS, False),
+    ("Um passo de cada vez.", "One step at a time.", "Portuguese", FONT_SANS, False),
+    ("Stap voor stap.", "Step by step.", "Dutch", FONT_SANS, False),
+    ("Adım adım.", "Step by step.", "Turkish", FONT_SANS, False),
+    ("Krok po kroku.", "Step by step.", "Polish", FONT_SANS, False),
+    ("Βήμα προς βήμα.", "Step by step.", "Greek", FONT_SANS, False),
+    ("צעד אחר צעד.", "Step by step.", "Hebrew", "Noto Sans Hebrew,Segoe UI,Arial," + FONT_SANS, False),
+    ("Từng bước một.", "One step at a time.", "Vietnamese", FONT_SANS, False),
+]
+
+
+def motto_for(on=None):
+    on = on or dt.date.today()
+    return FOOTER_PHRASES[on.toordinal() % len(FOOTER_PHRASES)]
+
+
+def _footer_top_font(text, wide):
+    n = len(text)
+    if wide:
+        return 46 if n <= 6 else 38 if n <= 9 else 32
+    return 46 if n <= 6 else 38 if n <= 10 else 32 if n <= 16 else 26 if n <= 24 else 20
+
+
+def footer(mode, on=None):
+    """Closing motto centred between two ember lines, rotating daily.
+
+    The design never changes — same fonts hierarchy, colours, line weight
+    and animations every day. Only the words, their font sizes (tiered by
+    text length), and the derived line lengths/dot travel adapt, so any
+    day's phrase fits with the same gap from the text edge and margins.
+    """
     t = THEMES[mode]
+    native, english, lang, stack, wide = motto_for(on)
+    top_font = _footer_top_font(native, wide)
+    en_font = 24 if len(english) <= 20 else 21 if len(english) <= 28 else 18
+    W, cx, margin, gap = 960, 480, 70, 25
+    top_w = len(native) * top_font * (1.0 if wide else 0.62)
+    en_w = len(english) * en_font * 0.5  # approx. average sans advance
+    half = max(top_w, en_w) / 2
+    left_inner, right_inner = cx - half - gap, cx + half + gap
+    travel = left_inner - margin
     css = f"""
     .rise{{animation:rise 1s cubic-bezier(.2,.7,.2,1) both}}
     @keyframes rise{{from{{opacity:0;transform:translateY(10px)}}to{{opacity:1;transform:none}}}}
     .ln{{stroke-dasharray:1;stroke-dashoffset:0;animation:draw 1.6s .3s ease forwards}}
     @keyframes draw{{from{{stroke-dashoffset:1}}to{{stroke-dashoffset:0}}}}
     .dl{{animation:dl 6s ease-in-out infinite}}
-    @keyframes dl{{0%{{transform:translateX(0);opacity:0}}10%{{opacity:1}}50%{{transform:translateX(-270px);opacity:1}}60%{{opacity:0}}100%{{transform:translateX(-270px);opacity:0}}}}
+    @keyframes dl{{0%{{transform:translateX(0);opacity:0}}10%{{opacity:1}}50%{{transform:translateX(-{travel:g}px);opacity:1}}60%{{opacity:0}}100%{{transform:translateX(-{travel:g}px);opacity:0}}}}
     .dr{{animation:dr 6s ease-in-out infinite}}
-    @keyframes dr{{0%{{transform:translateX(0);opacity:0}}10%{{opacity:1}}50%{{transform:translateX(270px);opacity:1}}60%{{opacity:0}}100%{{transform:translateX(270px);opacity:0}}}}
+    @keyframes dr{{0%{{transform:translateX(0);opacity:0}}10%{{opacity:1}}50%{{transform:translateX({travel:g}px);opacity:1}}60%{{opacity:0}}100%{{transform:translateX({travel:g}px);opacity:0}}}}
     """
     body = f"""
-    <line x1="340" y1="60" x2="70" y2="60" pathLength="1" stroke="{t["e1"]}" stroke-width="2.5" stroke-linecap="round" class="ln"/>
-    <line x1="620" y1="60" x2="890" y2="60" pathLength="1" stroke="{t["e1"]}" stroke-width="2.5" stroke-linecap="round" class="ln"/>
-    <circle cx="340" cy="60" r="5" fill="{t["e2"]}" class="dl"/>
-    <circle cx="620" cy="60" r="5" fill="{t["e2"]}" class="dr"/>
-    <text x="480" y="76" text-anchor="middle" font-family='{FONT_JP}' font-size="46" font-weight="700" fill="{t["text"]}" class="rise" style="animation-delay:.2s">一手ずつ。</text>
-    <text x="480" y="118" text-anchor="middle" font-family='{FONT_SANS}' font-size="24" fill="{t["muted"]}" class="rise" style="animation-delay:.6s">One move at a time.</text>
+    <line x1="{left_inner:g}" y1="60" x2="{margin}" y2="60" pathLength="1" stroke="{t["e1"]}" stroke-width="2.5" stroke-linecap="round" class="ln"/>
+    <line x1="{right_inner:g}" y1="60" x2="{W - margin}" y2="60" pathLength="1" stroke="{t["e1"]}" stroke-width="2.5" stroke-linecap="round" class="ln"/>
+    <circle cx="{left_inner:g}" cy="60" r="5" fill="{t["e2"]}" class="dl"/>
+    <circle cx="{right_inner:g}" cy="60" r="5" fill="{t["e2"]}" class="dr"/>
+    <text x="480" y="76" text-anchor="middle" font-family='{stack}' font-size="{top_font}" font-weight="700" fill="{t["text"]}" class="rise" style="animation-delay:.2s">{native}</text>
+    <text x="480" y="118" text-anchor="middle" font-family='{FONT_SANS}' font-size="{en_font}" fill="{t["muted"]}" class="rise" style="animation-delay:.6s">{english}</text>
     """
-    return wrap(960, 140, body, css, "One move at a time",
-                "Closing line in Japanese, ichite zutsu, meaning one move at a time, between two ember lines with a dot sliding outward.")
+    return wrap(960, 140, body, css, english,
+                f"Daily closing motto in {lang}: {native} - '{english}' - centred between two ember lines with a dot sliding outward.")
 
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for mode in THEMES:
         save("hero", mode, hero(mode))
-        save("zeropawn", mode, zeropawn(mode))
-        save("coolm", mode, coolm(mode))
-        save("alpaca", mode, alpaca(mode))
-        save("wordleai", mode, wordle(mode))
+        for card_name in CARD_INNERS:
+            save(card_name, mode, card_svg(card_name, mode))
         save("stack", mode, stack(mode))
         save("linkedin", mode, contact_tile(mode, "LinkedIn"))
         save("instagram", mode, contact_tile(mode, "Instagram"))

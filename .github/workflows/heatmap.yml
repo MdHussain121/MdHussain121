@@ -24,10 +24,22 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_USER: ${{ github.repository_owner }}
         run: python scripts/generate_heatmap.py
+      - name: Generate stats
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_USER: ${{ github.repository_owner }}
+        run: python scripts/generate_stats.py
+      - name: Generate marquee
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_USER: ${{ github.repository_owner }}
+        run: python scripts/generate_marquee.py --variant d-counterflow --target assets --live
+      - name: Refresh daily footer motto
+        run: python scripts/build_assets.py
       - name: Commit changes
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/heatmap-dark.svg assets/heatmap-light.svg
-          git diff --staged --quiet || git commit -m "chore: refresh contribution heatmap"
+          git add assets/
+          git diff --staged --quiet || git commit -m "chore: refresh heatmap, stats, marquee and footer motto"
           git push

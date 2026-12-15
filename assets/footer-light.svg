@@ -1,17 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 140" width="960" height="140" role="img" aria-labelledby="t d"><title id="t">One move at a time</title><desc id="d">Closing line in Japanese, ichite zutsu, meaning one move at a time, between two ember lines with a dot sliding outward.</desc><style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 140" width="960" height="140" role="img" aria-labelledby="t d"><title id="t">Step by step.</title><desc id="d">Daily closing motto in Hebrew: צעד אחר צעד. - 'Step by step.' - centred between two ember lines with a dot sliding outward.</desc><style>
     .rise{animation:rise 1s cubic-bezier(.2,.7,.2,1) both}
     @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
     .ln{stroke-dasharray:1;stroke-dashoffset:0;animation:draw 1.6s .3s ease forwards}
     @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
     .dl{animation:dl 6s ease-in-out infinite}
-    @keyframes dl{0%{transform:translateX(0);opacity:0}10%{opacity:1}50%{transform:translateX(-270px);opacity:1}60%{opacity:0}100%{transform:translateX(-270px);opacity:0}}
+    @keyframes dl{0%{transform:translateX(0);opacity:0}10%{opacity:1}50%{transform:translateX(-265.96px);opacity:1}60%{opacity:0}100%{transform:translateX(-265.96px);opacity:0}}
     .dr{animation:dr 6s ease-in-out infinite}
-    @keyframes dr{0%{transform:translateX(0);opacity:0}10%{opacity:1}50%{transform:translateX(270px);opacity:1}60%{opacity:0}100%{transform:translateX(270px);opacity:0}}
+    @keyframes dr{0%{transform:translateX(0);opacity:0}10%{opacity:1}50%{transform:translateX(265.96px);opacity:1}60%{opacity:0}100%{transform:translateX(265.96px);opacity:0}}
     @media (prefers-reduced-motion: reduce){*{animation:none!important}}</style>
-    <line x1="340" y1="60" x2="70" y2="60" pathLength="1" stroke="#E8590C" stroke-width="2.5" stroke-linecap="round" class="ln"/>
-    <line x1="620" y1="60" x2="890" y2="60" pathLength="1" stroke="#E8590C" stroke-width="2.5" stroke-linecap="round" class="ln"/>
-    <circle cx="340" cy="60" r="5" fill="#B45309" class="dl"/>
-    <circle cx="620" cy="60" r="5" fill="#B45309" class="dr"/>
-    <text x="480" y="76" text-anchor="middle" font-family='"Hiragino Sans","Yu Gothic","Noto Sans JP","Meiryo",sans-serif' font-size="46" font-weight="700" fill="#1F2328" class="rise" style="animation-delay:.2s">一手ずつ。</text>
-    <text x="480" y="118" text-anchor="middle" font-family='-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif' font-size="24" fill="#57606A" class="rise" style="animation-delay:.6s">One move at a time.</text>
+    <line x1="335.96" y1="60" x2="70" y2="60" pathLength="1" stroke="#E8590C" stroke-width="2.5" stroke-linecap="round" class="ln"/>
+    <line x1="624.04" y1="60" x2="890" y2="60" pathLength="1" stroke="#E8590C" stroke-width="2.5" stroke-linecap="round" class="ln"/>
+    <circle cx="335.96" cy="60" r="5" fill="#B45309" class="dl"/>
+    <circle cx="624.04" cy="60" r="5" fill="#B45309" class="dr"/>
+    <text x="480" y="76" text-anchor="middle" font-family='Noto Sans Hebrew,Segoe UI,Arial,-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif' font-size="32" font-weight="700" fill="#1F2328" class="rise" style="animation-delay:.2s">צעד אחר צעד.</text>
+    <text x="480" y="118" text-anchor="middle" font-family='-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif' font-size="24" fill="#57606A" class="rise" style="animation-delay:.6s">Step by step.</text>
     </svg>

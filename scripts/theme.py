@@ -2,6 +2,7 @@
 
 THEMES = {
     "dark": dict(
+        bg="#0D1117",
         card="#161B22", card2="#1F262E", border="#30363D",
         text="#E6EDF3", muted="#8B949E",
         e1="#FF6B35", e2="#FFC145",
@@ -9,6 +10,7 @@ THEMES = {
         sq_a=0.16, sq_b=0.05,
     ),
     "light": dict(
+        bg="#FFFFFF",
         card="#F6F8FA", card2="#EAEEF2", border="#D0D7DE",
         text="#1F2328", muted="#57606A",
         e1="#E8590C", e2="#B45309",
